@@ -100,7 +100,7 @@ const functions = {
 
   async create_item({ p }) {
     const pin = clean(p.pin)
-    if (!/^[0-9]{4,6}$/.test(pin)) fail('PIN must be 4 to 6 digits.')
+    if (!/^[0-9]{6}$/.test(pin)) fail('PIN must be exactly 6 digits.')
     if (!['lost', 'found'].includes(p.type)) fail('Choose lost or found.')
     const todayInIndia = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
     if (!/^\d{4}-\d{2}-\d{2}$/.test(p.event_date) || p.event_date > todayInIndia) fail('Please enter a valid date.')

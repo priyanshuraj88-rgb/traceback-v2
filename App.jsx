@@ -10,13 +10,16 @@ import Poster from './pages/Poster.jsx'
 
 export default function App() {
   const [theme, setTheme] = useState(document.documentElement.dataset.theme || 'light')
-  const { pathname } = useLocation()
+  const { pathname, hash } = useLocation()
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     try { localStorage.setItem('theme', theme) } catch { /* storage blocked */ }
   }, [theme])
-  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  useEffect(() => {
+    if (hash) setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' }), 50)
+    else window.scrollTo(0, 0)
+  }, [pathname, hash])
 
   return (
     <>
@@ -55,9 +58,38 @@ export default function App() {
         </Routes>
       </main>
 
-      <footer className="wrap">
-        <span>TraceBack · RNS Institute of Technology</span>
-        <span><Link to="/poster">Notice board poster</Link> · <Link to="/admin">Admin</Link></span>
+      <footer>
+        <div className="wrap foot">
+          <div className="foot-about">
+            <Link to="/" className="brand">
+              <img src="/favicon.svg" alt="" />
+              <span><b>TraceBack</b><small>Campus lost and found</small></span>
+            </Link>
+            <p>A simple place for students and staff of RNS Institute of Technology to report, search and return lost belongings.</p>
+          </div>
+          <div>
+            <h4>Explore</h4>
+            <Link to="/">Browse items</Link>
+            <Link to="/report?type=lost">Report a lost item</Link>
+            <Link to="/report?type=found">Report a found item</Link>
+            <Link to="/my">My activity</Link>
+          </div>
+          <div>
+            <h4>Help</h4>
+            <Link to="/#how">How it works</Link>
+            <Link to="/#safety">Safety tips</Link>
+            <Link to="/poster">Notice board poster</Link>
+          </div>
+          <div>
+            <h4>Staff</h4>
+            <Link to="/admin">Admin login</Link>
+            <p className="muted">Admins can remove fake or duplicate reports.</p>
+          </div>
+        </div>
+        <div className="wrap foot-bottom">
+          <span>© {new Date().getFullYear()} TraceBack · RNS Institute of Technology</span>
+          <span>A college project</span>
+        </div>
       </footer>
     </>
   )

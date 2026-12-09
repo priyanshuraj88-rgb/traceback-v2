@@ -71,8 +71,8 @@ export default function Report() {
       <h2>Your details</h2>
       <p className="muted">Your USN is never shown publicly. Your number is shared only with people whose request you approve.</p>
       <PersonFields nameKey="reporter_name" values={form} set={set} />
-      <Field label="Create a PIN (4 to 6 digits)" hint="You need this to manage your report. Remember it.">
-        <input required type="password" inputMode="numeric" pattern="[0-9]{4,6}" maxLength="6" autoComplete="new-password"
+      <Field label="Create a 6-digit PIN" hint="Only you can manage this report with it. Write it down; it cannot be recovered.">
+        <input required type="password" inputMode="numeric" pattern="[0-9]{6}" title="Exactly 6 digits" maxLength="6" autoComplete="new-password"
           value={form.pin} onChange={set('pin')} />
       </Field>
 

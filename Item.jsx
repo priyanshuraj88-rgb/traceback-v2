@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { call } from '../api.js'
 import { Badge, Card, Field, PersonFields } from '../components.jsx'
-import { findMatches, niceDate, remember } from '../utils.js'
+import { findMatches, niceDate, remember, saved } from '../utils.js'
 
 export default function Item() {
   const { id } = useParams()
@@ -32,6 +32,8 @@ export default function Item() {
     } catch { /* user closed the share menu */ }
   }
 
+  const mine = saved('reports').some((r) => r.id === item?.id)
+
   if (error) return <p className="empty">{error} <Link to="/">Go home</Link></p>
   if (!item) return <p className="empty">Loading…</p>
 
@@ -57,7 +59,15 @@ export default function Item() {
         </div>
       </article>
 
-      {item.status === 'open' && <ClaimForm key={item.id} item={item} />}
+      {mine ? (
+        <div className="panel narrow own">
+          <b>This is your report.</b>
+          <p className="muted">Open Manage with your PIN to approve requests, edit details or mark it as returned.</p>
+          <Link className="btn" to={`/manage/${item.id}`}>Manage this report</Link>
+        </div>
+      ) : (
+        item.status === 'open' && <ClaimForm key={item.id} item={item} />
+      )}
 
       {item.status === 'open' && matches.length > 0 && (
         <section>

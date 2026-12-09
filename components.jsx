@@ -3,7 +3,7 @@ import { niceDate } from './utils.js'
 
 export function Card({ item }) {
   return (
-    <Link to={`/item/${item.id}`} className="card">
+    <Link to={`/item/${item.id}`} className={`card ${item.status === 'returned' ? 'returned' : item.type}`}>
       <div className="thumb">
         {item.photo_url ? <img src={item.photo_url} alt="" loading="lazy" /> : <span>No photo</span>}
       </div>

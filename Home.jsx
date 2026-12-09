@@ -75,6 +75,25 @@ export default function Home() {
       {!items && !error && <p className="empty">Loading…</p>}
       {items && shown.length === 0 && <p className="empty">No items match. <Link to="/report">Report one</Link>.</p>}
       <div className="grid">{shown.map((i) => <Card key={i.id} item={i} />)}</div>
+
+      <section id="how" className="section">
+        <h2>How it works</h2>
+        <div className="steps">
+          <div className="step s1"><span>1</span><h3>Report</h3><p>Lost or found something? Fill a short form with a photo and the place.</p></div>
+          <div className="step s2"><span>2</span><h3>Match</h3><p>We suggest possible matches, and anyone can search and filter reports.</p></div>
+          <div className="step s3"><span>3</span><h3>Verify and return</h3><p>The reporter approves a request, shares contact, and marks the item returned.</p></div>
+        </div>
+      </section>
+
+      <section id="safety" className="section">
+        <h2>Safety tips</h2>
+        <ul className="tips">
+          <li>Keep one detail of the item secret and ask the claimant to describe it.</li>
+          <li>Meet in a public place on campus, such as the library or the department office.</li>
+          <li>Hand over valuable items such as IDs, phones and wallets at the college office if possible.</li>
+          <li>Never share your PIN. Your USN is never shown publicly.</li>
+        </ul>
+      </section>
     </>
   )
 }
