@@ -7,10 +7,13 @@ import Manage from './pages/Manage.jsx'
 import Mine from './pages/Mine.jsx'
 import Admin from './pages/Admin.jsx'
 import Poster from './pages/Poster.jsx'
+import Login from './pages/Login.jsx'
+import { useAuth } from './auth.jsx'
 
 export default function App() {
   const [theme, setTheme] = useState(document.documentElement.dataset.theme || 'light')
   const { pathname, hash } = useLocation()
+  const { user } = useAuth()
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -37,10 +40,15 @@ export default function App() {
             <NavLink to="/report">Report</NavLink>
             <NavLink to="/my">My activity</NavLink>
           </nav>
-          <button className="icon" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
-            {theme === 'dark' ? '☀️' : '🌙'}
-          </button>
+          <div className="tools">
+            {user
+              ? <Link to="/my" className="chip" title="My activity">👤 {user.name.split(' ')[0]}</Link>
+              : <Link to="/login" className="btn small">Login</Link>}
+            <button className="icon" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
+              {theme === 'dark' ? '☀️' : '🌙'}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -51,6 +59,7 @@ export default function App() {
           <Route path="/item/:id" element={<Item />} />
           <Route path="/manage/:id" element={<Manage />} />
           <Route path="/my" element={<Mine />} />
+          <Route path="/login" element={<Login />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="/poster" element={<Poster />} />
           <Route path="/poster/:id" element={<Poster />} />

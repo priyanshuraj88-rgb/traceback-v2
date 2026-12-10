@@ -6,13 +6,16 @@ import { Badge, Field } from '../components.jsx'
 export default function Admin() {
   const [password, setPassword] = useState('')
   const [items, setItems] = useState(null)
+  const [users, setUsers] = useState([])
   const [error, setError] = useState('')
 
   async function load(e) {
     e?.preventDefault()
     setError('')
     try {
-      setItems((await call('admin_list', { p_password: password })).items)
+      const result = await call('admin_list', { p_password: password })
+      setItems(result.items)
+      setUsers(result.users)
     } catch (err) {
       setError(err.message)
     }
@@ -22,6 +25,16 @@ export default function Admin() {
     if (!confirm(`Delete "${item.title}"?`)) return
     try {
       await call('admin_delete', { p_password: password, p_id: item.id })
+      await load()
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  async function removeUser(user) {
+    if (!confirm(`Delete the account of ${user.name} (${user.usn})? They can register again.`)) return
+    try {
+      await call('admin_delete_user', { p_password: password, p_usn: user.usn })
       await load()
     } catch (err) {
       setError(err.message)
@@ -52,6 +65,15 @@ export default function Admin() {
             <p className="muted">{i.reporter_name} · {i.usn} · {i.phone}</p>
           </div>
           <button className="btn danger" onClick={() => remove(i)}>Delete</button>
+        </div>
+      ))}
+
+      <h2>Accounts ({users.length})</h2>
+      <p className="muted">Delete an account if a student typed the wrong date of birth, so they can register again.</p>
+      {users.map((u) => (
+        <div className="panel row" key={u.usn}>
+          <div>{u.name}<p className="muted">{u.usn} · {u.phone}</p></div>
+          <button className="btn danger" onClick={() => removeUser(u)}>Delete</button>
         </div>
       ))}
     </div>

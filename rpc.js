@@ -1,5 +1,5 @@
 // The backend. The website sends { fn, args } here and one of the functions below runs.
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
 import { redis } from '../lib/db.js'
 
 class UserError extends Error {}
@@ -12,12 +12,26 @@ function text(value, min, max, label) {
   return s
 }
 
-function person(p, nameKey) {
-  const usn = clean(p.usn).toUpperCase()
-  const phone = clean(p.phone)
+function checkUsn(v) {
+  const usn = clean(v).toUpperCase()
   if (!/^[A-Z0-9]{5,15}$/.test(usn)) fail('Please enter a valid USN.')
+  return usn
+}
+function checkPhone(v) {
+  const phone = clean(v)
   if (!/^[6-9][0-9]{9}$/.test(phone)) fail('Please enter a valid 10-digit mobile number.')
-  return { [nameKey]: text(p[nameKey], 2, 60, 'Name'), usn, phone }
+  return phone
+}
+// The password is the date of birth, written dd/mm/yyyy
+function checkDob(v) {
+  const m = clean(v).replace(/[-.\s]/g, '/').match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+  if (!m) fail('Date of birth must look like 25/12/2004.')
+  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  const date = new Date(Date.UTC(y, mo - 1, d))
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d || y < 1950 || date > new Date()) {
+    fail('Please enter a valid date of birth.')
+  }
+  return `${m[1]}/${m[2]}/${m[3]}`
 }
 
 // PINs are never stored as plain text
@@ -34,6 +48,27 @@ async function count(key, seconds) {
   const n = await redis('INCR', key)
   if (n === 1) await redis('EXPIRE', key, seconds)
   return n
+}
+
+// ---------- Accounts and login sessions ----------
+const publicUser = ({ name, usn, phone }) => ({ name, usn, phone })
+const sessionKey = (token) => `session:${createHash('sha256').update(clean(token)).digest('hex')}`
+
+async function startSession(user) {
+  const token = randomBytes(32).toString('hex')
+  await redis('SET', sessionKey(token), user.usn, 'EX', 30 * 24 * 3600)
+  return { token, user: publicUser(user) }
+}
+async function currentUser(token) {
+  if (!clean(token)) return null
+  const usn = await redis('GET', sessionKey(token))
+  const raw = usn && (await redis('HGET', 'users', usn))
+  return raw ? JSON.parse(raw) : null
+}
+async function requireUser(token) {
+  const user = await currentUser(token)
+  if (!user) fail('Please log in first.')
+  return user
 }
 
 async function load(id) {
@@ -93,12 +128,71 @@ const functions = {
     return (await loadAll()).slice(0, 500).map(publicItem)
   },
 
-  async get_item({ p_id }) {
+  async get_item({ p_id, token }) {
     const item = await load(p_id)
-    return item && publicItem(item)
+    if (!item) return null
+    const user = await currentUser(token)
+    return { ...publicItem(item), mine: Boolean(user && user.usn === item.usn) }
   },
 
-  async create_item({ p }) {
+  async register({ p }, ip) {
+    if ((await count(`reg:${ip}`, 3600)) > 10) fail('Too many sign-ups from this network. Try again later.')
+    const usn = checkUsn(p.usn)
+    const phone = checkPhone(p.phone)
+    const dob = checkDob(p.dob)
+    const user = { usn, phone, name: text(p.name, 2, 60, 'Name'), pass_hash: hashPin(dob), created_at: new Date().toISOString() }
+    if (!(await redis('HSETNX', 'users', usn, JSON.stringify(user)))) fail('This USN is already registered. Please log in.')
+    if (!(await redis('HSETNX', 'phones', phone, usn))) {
+      await redis('HDEL', 'users', usn)
+      fail('This mobile number is already linked to another account.')
+    }
+    return startSession(user)
+  },
+
+  async login({ p }, ip) {
+    const usn = checkUsn(p.usn)
+    const phone = checkPhone(p.phone)
+    const dob = checkDob(p.dob)
+    const userKey = `loginfail:${usn}`
+    const ipKey = `loginip:${ip}`
+    if (Number(await redis('GET', userKey)) >= 5 || Number(await redis('GET', ipKey)) >= 30) fail('Too many wrong tries. Wait 15 minutes.')
+    const raw = await redis('HGET', 'users', usn)
+    const user = raw ? JSON.parse(raw) : null
+    const passwordOk = pinMatches(dob, user ? user.pass_hash : hashPin('00/00/0000')) // same work either way
+    if (!user || !passwordOk || user.phone !== phone) {
+      await count(userKey, 900)
+      await count(ipKey, 900)
+      fail('USN, mobile number or date of birth is incorrect.')
+    }
+    await redis('DEL', userKey)
+    return startSession(user)
+  },
+
+  async me({ token }) {
+    const user = await currentUser(token)
+    return user && publicUser(user)
+  },
+
+  async logout({ token }) {
+    if (clean(token)) await redis('DEL', sessionKey(token))
+    return { ok: true }
+  },
+
+  // Everything the logged-in user has reported or requested
+  async my_activity({ token }) {
+    const user = await requireUser(token)
+    const items = await loadAll()
+    const reports = items.filter((i) => i.usn === user.usn).map(publicItem)
+    const claims = items.flatMap((i) => i.claims.filter((c) => c.usn === user.usn).map((c) => ({
+      id: c.id, item_id: i.id, title: i.title, status: c.status,
+      contact_name: c.status === 'approved' ? i.reporter_name : null,
+      contact_phone: c.status === 'approved' ? i.phone : null,
+    })))
+    return { user: publicUser(user), reports, claims }
+  },
+
+  async create_item({ p, token }) {
+    const user = await requireUser(token)
     const pin = clean(p.pin)
     if (!/^[0-9]{6}$/.test(pin)) fail('PIN must be exactly 6 digits.')
     if (!['lost', 'found'].includes(p.type)) fail('Choose lost or found.')
@@ -119,12 +213,14 @@ const functions = {
       event_date: p.event_date,
       photo_url: photo ? `/api/photo?id=${id}` : '',
       status: 'open',
-      ...person(p, 'reporter_name'),
+      reporter_name: user.name,
+      usn: user.usn,
+      phone: user.phone,
       pin_hash: hashPin(pin),
       claims: [],
       created_at: new Date().toISOString(),
     }
-    if ((await count(`rate:${item.phone}`, 3600)) > 5) fail('Too many reports from this number. Try again in an hour.')
+    if ((await count(`rate:${user.usn}`, 3600)) > 5) fail('Too many reports from your account. Try again in an hour.')
     if (photo) await redis('SET', `photo:${id}`, photo.split(',')[1])
     await save(item)
     return { id }
@@ -162,18 +258,22 @@ const functions = {
     })
   },
 
-  create_claim({ p_item, p }) {
+  async create_claim({ p_item, p, token }) {
+    const user = await requireUser(token)
     return locked(p_item, async () => {
       const item = await load(p_item)
       if (!item || item.status !== 'open') fail('This item is no longer open.')
+      if (item.usn === user.usn) fail('You cannot send a request on your own report.')
       const claim = {
         id: randomUUID(),
-        ...person(p, 'name'),
+        name: user.name,
+        usn: user.usn,
+        phone: user.phone,
         message: text(p.message, 5, 500, 'Message'),
         status: 'pending',
         created_at: new Date().toISOString(),
       }
-      if (item.claims.filter((c) => c.phone === claim.phone).length >= 3) fail('You have already sent 3 requests for this item.')
+      if (item.claims.filter((c) => c.usn === claim.usn).length >= 3) fail('You have already sent 3 requests for this item.')
       item.claims.unshift(claim)
       await save(item)
       await redis('HSET', 'claims', claim.id, item.id)
@@ -198,7 +298,20 @@ const functions = {
   async admin_list({ p_password }, ip) {
     await checkAdmin(p_password, ip)
     const items = await loadAll()
-    return { items: items.map((i) => ({ ...publicItem(i), reporter_name: i.reporter_name, usn: i.usn, phone: i.phone })) }
+    const users = (await redis('HVALS', 'users')).map((raw) => publicUser(JSON.parse(raw)))
+    return { items: items.map((i) => ({ ...publicItem(i), reporter_name: i.reporter_name, usn: i.usn, phone: i.phone })), users }
+  },
+
+  // Lets a student start again, for example after typing a wrong date of birth
+  async admin_delete_user({ p_password, p_usn }, ip) {
+    await checkAdmin(p_password, ip)
+    const usn = checkUsn(p_usn)
+    const raw = await redis('HGET', 'users', usn)
+    if (raw) {
+      await redis('HDEL', 'users', usn)
+      await redis('HDEL', 'phones', JSON.parse(raw).phone)
+    }
+    return { ok: true }
   },
 
   async admin_delete({ p_password, p_id }, ip) {

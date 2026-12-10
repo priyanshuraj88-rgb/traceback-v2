@@ -6,8 +6,8 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } fr
 import { dirname } from 'node:path'
 
 const layout = {
-  'src': ['main.jsx', 'App.jsx', 'api.js', 'components.jsx', 'utils.js', 'styles.css'],
-  'src/pages': ['Home.jsx', 'Report.jsx', 'Item.jsx', 'Manage.jsx', 'Mine.jsx', 'Admin.jsx', 'Poster.jsx'],
+  'src': ['main.jsx', 'App.jsx', 'auth.jsx', 'api.js', 'components.jsx', 'utils.js', 'styles.css'],
+  'src/pages': ['Home.jsx', 'Report.jsx', 'Item.jsx', 'Manage.jsx', 'Mine.jsx', 'Admin.jsx', 'Poster.jsx', 'Login.jsx'],
   'public': ['favicon.svg'],
   'api': ['rpc.js', 'photo.js'],
   'lib': ['db.js'],

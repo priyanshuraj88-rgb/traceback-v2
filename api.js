@@ -1,11 +1,18 @@
-// Calls a backend function from api/rpc.js
+export function getToken() {
+  try { return localStorage.getItem('token') || '' } catch { return '' }
+}
+export function setToken(token) {
+  try { token ? localStorage.setItem('token', token) : localStorage.removeItem('token') } catch { /* storage blocked */ }
+}
+
+// Calls a backend function from api/rpc.js. The login token is sent with every call.
 export async function call(fn, args) {
   let result
   try {
     const res = await fetch('/api/rpc', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fn, args }),
+      body: JSON.stringify({ fn, args: { ...args, token: getToken() } }),
     })
     result = await res.json()
   } catch {

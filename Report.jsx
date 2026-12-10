@@ -1,30 +1,29 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { call, uploadPhoto } from '../api.js'
-import { Field, PersonFields } from '../components.jsx'
-import { CATEGORIES, remember, today } from '../utils.js'
+import { useAuth } from '../auth.jsx'
+import { Field } from '../components.jsx'
+import { LoginModal } from './Login.jsx'
+import { CATEGORIES, today } from '../utils.js'
 
 export default function Report() {
   const [params, setParams] = useSearchParams()
   const type = params.get('type') === 'found' ? 'found' : 'lost'
   const navigate = useNavigate()
+  const { user } = useAuth()
   const [file, setFile] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [form, setForm] = useState({
-    title: '', category: '', description: '', location: '', event_date: today(),
-    reporter_name: '', usn: '', phone: '', pin: '',
-  })
+  const [login, setLogin] = useState(null) // null, 'submit' or 'details'
+  const [form, setForm] = useState({ title: '', category: '', description: '', location: '', event_date: today(), pin: '' })
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
 
-  async function submit(e) {
-    e.preventDefault()
+  async function send() {
     setBusy(true)
     setError('')
     try {
       const photo_url = file ? await uploadPhoto(file) : ''
       const { id } = await call('create_item', { p: { ...form, type, photo_url } })
-      remember('reports', { id, title: form.title })
       navigate(`/item/${id}`, { state: { justPosted: true } })
     } catch (err) {
       setError(err.message)
@@ -32,7 +31,14 @@ export default function Report() {
     }
   }
 
+  function submit(e) {
+    e.preventDefault()
+    if (!user) return setLogin('submit') // the form stays as it is
+    send()
+  }
+
   return (
+    <>
     <form className="panel narrow" onSubmit={submit}>
       <h1>Report an item</h1>
       <div className="toggle">
@@ -69,8 +75,22 @@ export default function Report() {
       </Field>
 
       <h2>Your details</h2>
-      <p className="muted">Your USN is never shown publicly. Your number is shared only with people whose request you approve.</p>
-      <PersonFields nameKey="reporter_name" values={form} set={set} />
+      {user ? (
+        <>
+          <p className="muted">Filled in from your login. Your USN is never shown publicly. Your number is shared only with people whose request you approve.</p>
+          <Field label="Your name"><input readOnly value={user.name} /></Field>
+          <div className="two">
+            <Field label="USN"><input readOnly value={user.usn} /></Field>
+            <Field label="Mobile number"><input readOnly value={user.phone} /></Field>
+          </div>
+        </>
+      ) : (
+        <div className="panel own">
+          <b>Login needed to submit.</b>
+          <p className="muted">Your name, USN and mobile number are filled in automatically after you log in. You can finish the form first.</p>
+          <button type="button" className="btn ghost" onClick={() => setLogin('details')}>Log in to continue</button>
+        </div>
+      )}
       <Field label="Create a 6-digit PIN" hint="Only you can manage this report with it. Write it down; it cannot be recovered.">
         <input required type="password" inputMode="numeric" pattern="[0-9]{6}" title="Exactly 6 digits" maxLength="6" autoComplete="new-password"
           value={form.pin} onChange={set('pin')} />
@@ -79,5 +99,14 @@ export default function Report() {
       {error && <p className="error">{error}</p>}
       <button className="btn full" disabled={busy}>{busy ? 'Submitting…' : 'Submit report'}</button>
     </form>
+
+    {login && (
+        <LoginModal
+          title={login === 'submit' ? 'Please log in to submit your report' : 'Log in'}
+          onClose={() => setLogin(null)}
+          onDone={() => { const submitNow = login === 'submit'; setLogin(null); if (submitNow) send() }}
+        />
+      )}
+    </>
   )
 }
